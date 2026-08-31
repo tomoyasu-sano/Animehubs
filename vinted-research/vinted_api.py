@@ -49,7 +49,12 @@ class VintedSession:
             return 0, proc.stdout
 
     def warmup(self) -> None:
-        """トップページを踏んで匿名セッション Cookie を取得する。"""
+        """トップページを踏んで匿名セッション Cookie を取得する。
+
+        古い cookie_file が残っていると期限切れの access_token_web を送って
+        しまい API が 401 を返すため、必ず削除してからクリーンに取り直す。
+        """
+        self.cookie_file.unlink(missing_ok=True)
         code, _ = self._curl(
             self.base_url + "/",
             "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
