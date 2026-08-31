@@ -1,4 +1,6 @@
 """SQLite スキーマとデータ操作。"""
+from __future__ import annotations
+
 import sqlite3
 from pathlib import Path
 

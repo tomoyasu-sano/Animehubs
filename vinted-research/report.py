@@ -1,4 +1,6 @@
 """収集状況のクイックレポート。 usage: python3 report.py"""
+from __future__ import annotations
+
 import datetime as dt
 from pathlib import Path
 

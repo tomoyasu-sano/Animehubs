@@ -3,6 +3,8 @@
 TLS フィンガープリント検出を避けるため、python の HTTP ライブラリではなく
 curl をサブプロセスで呼ぶ（テストで動作実績のある構成をそのまま使う）。
 """
+from __future__ import annotations
+
 import json
 import random
 import re

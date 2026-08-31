@@ -4,6 +4,8 @@
     python3 collect.py            # 即時実行（手動）
     python3 collect.py --jitter   # 開始前に 0〜25 分ランダム待機（launchd 用）
 """
+from __future__ import annotations
+
 import argparse
 import datetime as dt
 import json
