@@ -13,26 +13,39 @@ import time
 import urllib.parse
 from pathlib import Path
 
-USER_AGENT = (
+# 実在する近年の macOS Chrome/Safari UA を数種。warmup ごとに1つ選び、
+# その検索セッション中は固定する（セッション内で UA が変わると不審なため）。
+USER_AGENTS = [
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
-    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
-)
+    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/127.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) "
+    "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36",
+]
 
 AVAILABILITY_RE = re.compile(r'"availability"\s*:\s*"([A-Za-z/:.]+)"')
 PHOTO_TS_RE = re.compile(r"/(\d{10})\.(?:jpe?g|webp|png)")
+
+
+class BlockedError(RuntimeError):
+    """DataDome によるボット検出（403）。以降のアクセスは即中止すべき合図。"""
 
 
 class VintedSession:
     def __init__(self, base_url: str, workdir: Path):
         self.base_url = base_url.rstrip("/")
         self.cookie_file = Path(workdir) / "cookies.txt"
+        self.ua = USER_AGENTS[0]
         self.warmed = False
 
     def _curl(self, url: str, accept: str, extra_args: list[str] | None = None,
               timeout: int = 40) -> tuple[int, bytes]:
         args = [
             "curl", "-s", "-L", "--compressed",
-            "-A", USER_AGENT,
+            "-A", self.ua,
             "-H", f"Accept: {accept}",
             "-H", "Accept-Language: en-US,en;q=0.9",
             "-b", str(self.cookie_file),
@@ -55,11 +68,14 @@ class VintedSession:
         しまい API が 401 を返すため、必ず削除してからクリーンに取り直す。
         """
         self.cookie_file.unlink(missing_ok=True)
+        self.ua = random.choice(USER_AGENTS)
         code, _ = self._curl(
             self.base_url + "/",
             "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
             extra_args=["-c", str(self.cookie_file)],
         )
+        if code == 403:
+            raise BlockedError(f"warmup blocked: HTTP 403")
         if code != 200:
             raise RuntimeError(f"warmup failed: HTTP {code}")
         self.warmed = True
@@ -81,6 +97,8 @@ class VintedSession:
         referer = f"{self.base_url}/catalog?search_text={urllib.parse.quote(search_text)}"
         code, body = self._curl(url, "application/json",
                                 extra_args=["-H", f"Referer: {referer}"])
+        if code == 403:
+            raise BlockedError(f"catalog API blocked: HTTP 403 (page={page}, search={search_text})")
         if code != 200:
             raise RuntimeError(f"catalog API HTTP {code} (page={page}, search={search_text})")
         try:

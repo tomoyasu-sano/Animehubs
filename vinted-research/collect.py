@@ -15,7 +15,7 @@ import time
 from pathlib import Path
 
 import db
-from vinted_api import VintedSession, extract_listed_at, sleep_range
+from vinted_api import BlockedError, VintedSession, extract_listed_at, sleep_range
 
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "data"
@@ -27,7 +27,13 @@ def log(msg: str) -> None:
 
 
 def collect_search(session, conn, cfg, search, run_date) -> tuple[int, int, list]:
-    """1 検索キーの全ページを収集。(件数, 新規件数, 新規画像候補) を返す。"""
+    """1 検索キーの全ページを収集。(件数, 新規件数, 新規画像候補) を返す。
+
+    検索ごとに warmup し直して新しい匿名セッション（Cookie + UA）で叩く。
+    1 セッションに全リクエストを集中させないことで DataDome の検出を避ける。
+    403（BlockedError）は握りつぶさず呼び出し側へ伝播させ、全体を中止させる。
+    """
+    session.warmup()
     seen, new_count, new_images = 0, 0, []
     pages_fetched = 0
     started = dt.datetime.now().isoformat(timespec="seconds")
@@ -64,6 +70,16 @@ def collect_search(session, conn, cfg, search, run_date) -> tuple[int, int, list
             if page >= total_pages:
                 break
             sleep_range(cfg["page_delay_range"])
+    except BlockedError:
+        conn.execute(
+            """INSERT OR REPLACE INTO runs
+               (run_date, search_key, pages, items, new_items, started_at, finished_at, error)
+               VALUES (?,?,?,?,?,?,?,?)""",
+            (run_date, search["key"], pages_fetched, seen, new_count, started,
+             dt.datetime.now().isoformat(timespec="seconds"), "BLOCKED (HTTP 403)"),
+        )
+        conn.commit()
+        raise
     except RuntimeError as e:
         error = str(e)
         log(f"  ERROR: {e}")
@@ -136,19 +152,28 @@ def main() -> int:
     conn = db.connect(DATA / "vinted.db")
     session = VintedSession(cfg["base_url"], DATA)
     log(f"=== 収集開始 {run_date} ===")
-    session.warmup()
 
     all_new_images = []
-    for search in cfg["searches"]:
-        seen, new, new_images = collect_search(session, conn, cfg, search, run_date)
+    blocked = False
+    searches = list(cfg["searches"])
+    random.shuffle(searches)  # 毎日同じ順序で叩かない（パターン化を避ける）
+    for i, search in enumerate(searches):
+        try:
+            seen, new, new_images = collect_search(session, conn, cfg, search, run_date)
+        except BlockedError as e:
+            log(f"  403ブロック検知（{search['key']}）。残り{len(searches) - i}検索を中止しクールダウン: {e}")
+            blocked = True
+            break
         all_new_images.extend(new_images)
         log(f"{search['key']}: {seen} 件（新規 {new}）")
-        sleep_range(cfg["page_delay_range"])
+        if i < len(searches) - 1:
+            sleep_range(cfg["search_delay_range"])
 
     gone = db.mark_gone(conn, run_date)
     log(f"消えた商品（売れた/取り下げ推定）: {gone} 件")
 
-    if not args.no_images:
+    # ブロックされた日は画像DLを走らせない（さらなるアクセスで評価を下げないため）
+    if not args.no_images and not blocked:
         ok = download_images(session, conn, cfg, all_new_images)
         log(f"画像DL: {ok} 件")
 
@@ -157,9 +182,9 @@ def main() -> int:
         log(f"売却チェック: {counts or 'なし（対象0件）'}")
 
     total = conn.execute("SELECT COUNT(*) FROM items").fetchone()[0]
-    log(f"=== 完了。累計 {total} 商品 ===")
+    log(f"=== {'中断(403)' if blocked else '完了'}。累計 {total} 商品 ===")
     conn.close()
-    return 0
+    return 2 if blocked else 0
 
 
 if __name__ == "__main__":
