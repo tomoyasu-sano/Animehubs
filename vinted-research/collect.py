@@ -168,6 +168,15 @@ def main() -> int:
         conn.close()
         return 3
 
+    # 同じ日に2回叩かない（自動実行と手動実行がかち合うとリクエストが倍になる）
+    done_today = conn.execute(
+        """SELECT COUNT(*) FROM runs
+           WHERE run_date = ? AND error IS NULL AND pages > 0""", (run_date,)).fetchone()[0]
+    if done_today and not args.force:
+        log(f"今日はすでに {done_today} 検索を収集済み。二重実行を避けてスキップ")
+        conn.close()
+        return 0
+
     session = VintedSession(cfg["base_url"], DATA)
     log(f"=== 収集開始 {run_date} ===")
 
