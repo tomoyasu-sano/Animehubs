@@ -25,7 +25,7 @@ for r in conn.execute(
           f"（新規 {r['new_items']}）{err}")
 
 print()
-print("=== 消えた商品（売れた/取り下げ推定） ===")
+print("=== 検索窓から消えた商品（弱い指標。実測では消滅確定は約4割） ===")
 rows = conn.execute(
     """SELECT i.title, i.listed_at, i.gone_at,
               (SELECT favourite_count FROM snapshots s WHERE s.item_id = i.id
@@ -38,7 +38,7 @@ if not rows:
     print("（まだなし — 2日目の収集から検出が始まります）")
 else:
     with_fav = [r for r in rows if (r["fav"] or 0) >= 1]
-    print(f"計 {len(rows)} 件 — うち いいね≥1 (売れた可能性が高い): {len(with_fav)} 件, "
+    print(f"計 {len(rows)} 件 — うち いいね≥1: {len(with_fav)} 件, "
           f"いいね0 (不明): {len(rows) - len(with_fav)} 件")
     print()
     for r in with_fav[:15]:

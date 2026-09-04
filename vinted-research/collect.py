@@ -2,7 +2,7 @@
 
 使い方:
     python3 collect.py            # 即時実行（手動）
-    python3 collect.py --jitter   # 開始前に 0〜25 分ランダム待機（launchd 用）
+    python3 collect.py --jitter   # 開始前にランダム待機（launchd 用。実行時刻を不規則にする）
 """
 from __future__ import annotations
 
@@ -120,8 +120,13 @@ def check_sold(session, conn, cfg, run_date) -> dict:
         conn, run_date, cfg["sold_check_ages_days"], cfg["max_sold_checks"])
     counts = {}
     now = dt.datetime.now().isoformat(timespec="seconds")
+    session.warmup()  # 収集で使い古したセッションを引き継がない
     for row in rows:
-        status, http_code = session.item_status(row["id"])
+        try:
+            status, http_code = session.item_status(row["id"])
+        except BlockedError as e:
+            log(f"  403ブロック検知。売却チェックを中止: {e}")
+            break
         if status != "unknown":
             db.record_status(conn, row["id"], status, http_code, now)
         counts[status] = counts.get(status, 0) + 1
@@ -137,6 +142,8 @@ def main() -> int:
     parser.add_argument("--no-images", action="store_true", help="画像DLをスキップ")
     parser.add_argument("--sold-check", action="store_true",
                         help="個別ページの売却チェックを実行（通常はオフ。2週間後の検証用）")
+    parser.add_argument("--force", action="store_true",
+                        help="直近403によるクールダウンを無視して実行する")
     args = parser.parse_args()
 
     cfg = json.loads((ROOT / "config.json").read_text())
@@ -150,6 +157,17 @@ def main() -> int:
 
     run_date = dt.date.today().isoformat()
     conn = db.connect(DATA / "vinted.db")
+
+    # 403 の翌日は叩かない。無人の自動実行がブロック中に叩き続けるのを防ぐ
+    blocked_recently = conn.execute(
+        """SELECT DISTINCT run_date FROM runs
+           WHERE error LIKE '%403%' AND run_date >= date(?, '-1 day')""",
+        (run_date,)).fetchone()
+    if blocked_recently and not args.force:
+        log(f"直近({blocked_recently[0]})に403ブロックあり。クールダウンのため今日はスキップ")
+        conn.close()
+        return 3
+
     session = VintedSession(cfg["base_url"], DATA)
     log(f"=== 収集開始 {run_date} ===")
 
@@ -169,7 +187,7 @@ def main() -> int:
         if i < len(searches) - 1:
             sleep_range(cfg["search_delay_range"])
 
-    gone = db.mark_gone(conn, run_date)
+    gone = db.mark_gone(conn, run_date, cfg["window_bottom_percentile"])
     log(f"消えた商品（売れた/取り下げ推定）: {gone} 件")
 
     # ブロックされた日は画像DLを走らせない（さらなるアクセスで評価を下げないため）

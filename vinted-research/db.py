@@ -53,6 +53,7 @@ CREATE TABLE IF NOT EXISTS runs (
 );
 CREATE INDEX IF NOT EXISTS idx_items_status ON items(status);
 CREATE INDEX IF NOT EXISTS idx_items_first_seen ON items(first_seen);
+CREATE INDEX IF NOT EXISTS idx_snapshots_run_date ON snapshots(run_date);
 """
 
 
@@ -137,32 +138,55 @@ def sold_check_candidates(conn, run_date: str, ages_days: list[int], limit: int)
     ).fetchall()
 
 
-def mark_gone(conn, run_date: str) -> int:
+def window_bottom(conn, search_key: str, run_date: str, percentile: float):
+    """その日その検索で見えた商品群から「検索窓の下限（最も古い出品時刻）」を推定する。
+
+    listed_at は写真アップロード時刻の代用なので、再出品や古い写真の流用で
+    実際よりはるかに古い値が混ざる。MIN を使うと窓の下限が過大に古くなり、
+    「窓から押し出されただけ」の商品まで消滅扱いになってしまう。
+    そのため下位の外れ値を percentile 分だけ切り捨てた頑健な下限を使う。
+    """
+    rows = conn.execute(
+        """SELECT i.listed_at FROM snapshots sn
+           JOIN items i ON i.id = sn.item_id
+           JOIN item_searches s ON s.item_id = i.id
+           WHERE sn.run_date = ? AND s.search_key = ? AND i.listed_at IS NOT NULL
+           ORDER BY i.listed_at""",
+        (run_date, search_key)).fetchall()
+    if len(rows) < 50:
+        return None
+    return rows[int(len(rows) * percentile)][0]
+
+
+def mark_gone(conn, run_date: str, percentile: float = 0.10) -> int:
     """「まだ検索窓に残っているはずなのに消えた」商品を gone にする。
 
-    各検索の窓の下限（今日見えた中で最も古い出品時刻）より新しい商品が
-    今日見えなかった場合、売れた/取り下げ/予約のどれかで消えたと推定できる。
-    窓から自然に押し出されただけの古い商品は対象外。
-    境界の揺れ対策で 2 時間のマージンを取る。
+    窓の下限より新しいのにその日見えなかった商品は、売れた/取り下げ/予約のどれか。
+    窓から自然に押し出されただけの古い商品は対象外。境界の揺れ対策で2時間のマージン。
+    その日見えたかどうかは snapshots で判定するため、過去日の再計算にも使える。
     """
     marked = 0
+    # その日見えた商品は active に戻す（消滅判定後の再出現・再計算の両方に対応）
+    conn.execute(
+        """UPDATE items SET status = 'active', gone_at = NULL
+           WHERE status = 'gone'
+             AND id IN (SELECT item_id FROM snapshots WHERE run_date = ?)""",
+        (run_date,))
     for row in conn.execute(
             """SELECT search_key FROM runs
                WHERE run_date = ? AND error IS NULL AND pages > 0""", (run_date,)):
         key = row["search_key"]
-        wmin = conn.execute(
-            """SELECT MIN(i.listed_at) FROM items i
-               JOIN item_searches s ON s.item_id = i.id
-               WHERE s.search_key = ? AND i.last_seen = ? AND i.listed_at IS NOT NULL""",
-            (key, run_date)).fetchone()[0]
-        if not wmin:
+        bottom = window_bottom(conn, key, run_date, percentile)
+        if not bottom:
             continue
         cur = conn.execute(
             """UPDATE items SET status = 'gone', gone_at = ?
-               WHERE status = 'active' AND last_seen < ?
+               WHERE status = 'active'
                  AND listed_at > datetime(?, '+2 hours')
-                 AND id IN (SELECT item_id FROM item_searches WHERE search_key = ?)""",
-            (run_date, run_date, wmin, key))
+                 AND id IN (SELECT item_id FROM item_searches WHERE search_key = ?)
+                 AND id IN (SELECT item_id FROM snapshots WHERE run_date < ?)
+                 AND id NOT IN (SELECT item_id FROM snapshots WHERE run_date = ?)""",
+            (run_date, bottom, key, run_date, run_date))
         marked += cur.rowcount
     conn.commit()
     return marked

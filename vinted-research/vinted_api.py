@@ -110,16 +110,26 @@ class VintedSession:
         """商品ページから販売状態を判定する。
 
         戻り値: (status, http_code)
-          status: active / sold / reserved / removed / unknown
+          active   : JSON-LD が InStock（出品中）
+          sold     : JSON-LD が SoldOut
+          reserved : JSON-LD が予約系
+          closed   : ページは存在するが JSON-LD の Product ブロックが無い
+                     ＝購入導線が消えている（売却/予約/非公開のいずれか）。
+                     再取得しても安定して欠落することを実測で確認済み(2026-09-04)
+          removed  : 404/410（出品ごと削除）
+          unknown  : 判定不能
         """
         code, body = self._curl(f"{self.base_url}/items/{item_id}", "text/html")
         if code == 404 or code == 410:
             return "removed", code
+        if code == 403:
+            raise BlockedError(f"item page blocked: HTTP 403 (item={item_id})")
         if code != 200:
             return "unknown", code
-        m = AVAILABILITY_RE.search(body.decode("utf-8", errors="replace"))
+        html = body.decode("utf-8", errors="replace")
+        m = AVAILABILITY_RE.search(html)
         if not m:
-            return "unknown", code
+            return "closed", code
         availability = m.group(1).rsplit("/", 1)[-1].lower()
         if availability == "instock":
             return "active", code
