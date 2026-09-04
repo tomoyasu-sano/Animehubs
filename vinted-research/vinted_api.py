@@ -131,7 +131,7 @@ class VintedSession:
 
     def download_image(self, url: str, dest: Path) -> bool:
         proc = subprocess.run(
-            ["curl", "-s", "-f", "-A", USER_AGENT, "-o", str(dest), url],
+            ["curl", "-s", "-f", "-A", self.ua, "-o", str(dest), url],
             capture_output=True, timeout=30,
         )
         return proc.returncode == 0 and dest.exists() and dest.stat().st_size > 0
