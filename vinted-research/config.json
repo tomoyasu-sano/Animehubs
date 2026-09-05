@@ -3,23 +3,91 @@
   "currency": "SEK",
   "per_page": 48,
   "max_pages": 12,
-  "page_delay_range": [8.0, 16.0],
-  "search_delay_range": [60, 150],
-  "image_delay_range": [0.6, 1.2],
+  "page_delay_range": [
+    8.0,
+    16.0
+  ],
+  "search_delay_range": [
+    60,
+    150
+  ],
+  "image_delay_range": [
+    0.6,
+    1.2
+  ],
   "max_image_downloads": 8000,
-  "sold_check_ages_days": [3, 7, 14],
+  "sold_check_ages_days": [
+    3,
+    7,
+    14
+  ],
   "max_sold_checks": 600,
-  "sold_check_delay_range": [2.0, 4.0],
-  "window_bottom_percentile": 0.10,
+  "sold_check_delay_range": [
+    2.0,
+    4.0
+  ],
+  "window_bottom_percentile": 0.1,
   "jitter_max_seconds": 14400,
   "searches": [
-    { "key": "japan-hobbies", "search_text": "japan", "catalog_ids": "4824" },
-    { "key": "japan-toys", "search_text": "japan", "catalog_ids": "1499" },
-    { "key": "japan-books-media", "search_text": "japan", "catalog_ids": "2309" },
-    { "key": "japan-home", "search_text": "japan", "catalog_ids": "1918" },
-    { "key": "japan-videogames", "search_text": "japan", "catalog_ids": "3002" },
-    { "key": "anime-all", "search_text": "anime", "catalog_ids": "" },
-    { "key": "manga-all", "search_text": "manga", "catalog_ids": "" },
-    { "key": "japanese-all", "search_text": "japanese", "catalog_ids": "" }
+    {
+      "key": "japan-videogames",
+      "search_text": "japan",
+      "catalog_ids": "3002",
+      "max_pages": 9
+    },
+    {
+      "key": "japan-toys",
+      "search_text": "japan",
+      "catalog_ids": "1499",
+      "max_pages": 9
+    },
+    {
+      "key": "japan-hobbies",
+      "search_text": "japan",
+      "catalog_ids": "4824",
+      "max_pages": 9
+    },
+    {
+      "key": "japan-books-media",
+      "search_text": "japan",
+      "catalog_ids": "2309",
+      "max_pages": 9
+    },
+    {
+      "key": "japan-home",
+      "search_text": "japan",
+      "catalog_ids": "1918",
+      "max_pages": 9
+    },
+    {
+      "key": "sumikko",
+      "search_text": "sumikko",
+      "catalog_ids": "",
+      "max_pages": 6
+    },
+    {
+      "key": "japanese-ceramic",
+      "search_text": "japanese ceramic",
+      "catalog_ids": "",
+      "max_pages": 8
+    },
+    {
+      "key": "washi-tape",
+      "search_text": "washi tape",
+      "catalog_ids": "",
+      "max_pages": 12
+    },
+    {
+      "key": "chiikawa",
+      "search_text": "chiikawa",
+      "catalog_ids": "",
+      "max_pages": 12
+    },
+    {
+      "key": "gashapon",
+      "search_text": "gashapon",
+      "catalog_ids": "",
+      "max_pages": 12
+    }
   ]
 }

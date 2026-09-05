@@ -39,7 +39,8 @@ def collect_search(session, conn, cfg, search, run_date) -> tuple[int, int, list
     started = dt.datetime.now().isoformat(timespec="seconds")
     error = None
     try:
-        for page in range(1, cfg["max_pages"] + 1):
+        max_pages = search.get("max_pages", cfg["max_pages"])
+        for page in range(1, max_pages + 1):
             data = session.catalog_page(
                 search["search_text"], search["catalog_ids"], page,
                 cfg["per_page"], cfg["currency"],
