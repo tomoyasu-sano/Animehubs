@@ -45,7 +45,7 @@
       "key": "japan-hobbies",
       "search_text": "japan",
       "catalog_ids": "4824",
-      "max_pages": 9
+      "max_pages": 14
     },
     {
       "key": "japan-books-media",
@@ -57,7 +57,7 @@
       "key": "japan-home",
       "search_text": "japan",
       "catalog_ids": "1918",
-      "max_pages": 9
+      "max_pages": 15
     },
     {
       "key": "sumikko",
@@ -75,19 +75,19 @@
       "key": "washi-tape",
       "search_text": "washi tape",
       "catalog_ids": "",
-      "max_pages": 12
+      "max_pages": 9
     },
     {
       "key": "chiikawa",
       "search_text": "chiikawa",
       "catalog_ids": "",
-      "max_pages": 12
+      "max_pages": 8
     },
     {
       "key": "gashapon",
       "search_text": "gashapon",
       "catalog_ids": "",
-      "max_pages": 12
+      "max_pages": 8
     }
   ]
 }
