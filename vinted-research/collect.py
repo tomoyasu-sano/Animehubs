@@ -33,12 +33,14 @@ def collect_search(session, conn, cfg, search, run_date) -> tuple[int, int, list
     1 セッションに全リクエストを集中させないことで DataDome の検出を避ける。
     403（BlockedError）は握りつぶさず呼び出し側へ伝播させ、全体を中止させる。
     """
-    session.warmup()
     seen, new_count, new_images = 0, 0, []
     pages_fetched = 0
     started = dt.datetime.now().isoformat(timespec="seconds")
     error = None
     try:
+        # warmup も try の内側に置く。ここで 403 が出たときに runs へ記録しないと
+        # 翌日のクールダウン判定が素通りしてしまう（2026-09-13 に発生）
+        session.warmup()
         max_pages = search.get("max_pages", cfg["max_pages"])
         for page in range(1, max_pages + 1):
             data = session.catalog_page(
